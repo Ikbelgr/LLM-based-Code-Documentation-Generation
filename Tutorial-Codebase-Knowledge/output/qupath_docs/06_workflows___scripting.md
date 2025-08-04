@@ -1,0 +1,232 @@
+# Chapter 6: Workflows & Scripting
+
+In [Chapter 5: Measurements & Analysis](05_measurements___analysis.md), we saw how QuPath enables the extraction of quantitative measurements from objects. This allows us to turn image features into valuable data. However, imagine you have completed the analysis for one slide in your study – perhaps quantifying Ki67-positive tumor cells – and now you need to repeat the *exact same analysis steps* on 50, 100, or even more slides. Doing this manually for each image would be incredibly time-consuming and prone to inconsistencies. How can we ensure that every image is processed identically and efficiently?
+
+This chapter introduces **Workflows** and **Scripting**, QuPath's powerful mechanisms for recording, standardizing, and automating analysis processes. Think of a **Workflow** as a detailed recipe automatically recorded as you perform analysis steps interactively. This recipe can then be converted into a **Script** – a set of instructions written in a language called Groovy. Scripts are the key to unlocking **batch processing**: applying the same analysis automatically across many images, saving significant time and ensuring reproducible results.
+
+## The Challenge: Reproducibility and Efficiency
+
+Let's return to our Ki67 example from previous chapters. A typical analysis might involve:
+
+1.  Setting appropriate stain vectors for Color Deconvolution ([Chapter 2: Image Handling & Pixels](02_image_handling___pixels.md)).
+2.  Drawing an **Annotation Object** around the tumor region ([Chapter 3: Objects (Annotations & Detections)](03_objects__annotations___detections_.md)).
+3.  Running *Cell Detection* within the annotation.
+4.  Classifying detected cells as "Positive" or "Negative" based on Ki67 intensity ([Chapter 4: Classifications](04_classifications.md)).
+5.  Calculating the percentage of positive cells ([Chapter 5: Measurements & Analysis](05_measurements___analysis.md)).
+
+Performing steps 1, 3, 4, and 5 manually for every single image is tedious and introduces the risk of slight variations in settings or execution, potentially affecting the final results. Ideally, we want a way to capture these steps precisely and replay them automatically.
+
+## Workflows: Recording Your Analysis Steps
+
+QuPath automatically helps you capture your analysis steps through its **Workflow** system. As you run commands like *Cell detection* or *Estimate stain vectors*, QuPath logs these actions, along with the specific parameters you used, in the **Command History**.
+
+You can view this history in the {guilabel}`Workflow` tab of the *Analysis Panel* (usually on the left side of the QuPath window).
+
+:::{figure} ../scripting/images/command_history.jpg
+:align: center
+:class: shadow-image full-image
+The {guilabel}`Command history` in the Workflow tab automatically records analysis commands and their parameters.
+:::
+
+The {guilabel}`Command history` serves two main purposes:
+
+1.  **Reproducibility:** It provides a transparent record of the major analysis steps applied to the current image. Selecting a command in the history shows the parameters used at that time.
+2.  **Foundation for Automation:** This recorded sequence of commands forms the basis of a workflow that can be reused.
+
+:::{tip}
+The {guilabel}`Command history` is dynamic. If you run the same command multiple times with different settings, each run will be recorded. It's a log of *what happened*, not necessarily the final desired analysis sequence.
+:::
+
+## Scripts: Automating Your Workflow
+
+While the {guilabel}`Command history` provides a record, it doesn't directly allow you to re-run the steps automatically. To achieve automation, you need to convert this recorded workflow into a **Script**.
+
+A script in QuPath is a text file containing a sequence of commands written in the **Groovy** programming language. Groovy is designed to work closely with Java (the language QuPath itself is primarily written in) and is generally considered quite readable, even for those new to programming.
+
+### Generating a Script from the Workflow
+
+QuPath makes it incredibly easy to generate a basic script from your analysis steps:
+
+1.  Perform the key analysis steps on a representative image (e.g., set stains, run cell detection).
+2.  Go to the {guilabel}`Workflow` tab.
+3.  Below the {guilabel}`Command history`, click the {guilabel}`Create script` button.
+
+This opens the **Script Editor** window containing a newly generated Groovy script that represents the commands recorded in the history.
+
+:::{figure} ../scripting/images/workflow_script.png
+:align: center
+:class: shadow-image full-image
+Clicking {guilabel}`Create script` generates Groovy code in the Script Editor, translating the command history into executable steps.
+:::
+
+### Understanding the Generated Script
+
+Let's look at a simplified example of what a generated script for cell detection might look like:
+
+```groovy
+// Script generated by QuPath v0.5.0
+
+// Select all annotations (if needed for context)
+// selectAnnotations() // This line might be needed depending on the command
+
+// Run cell detection with specified parameters
+runPlugin('qupath.lib.plugins.objects.CellDetection', groovy.json.JsonOutput.toJson([
+  'detectionImage Brightfield (H-DAB)',
+  'requestedPixelSizeMicrons': 0.5,
+  'backgroundRadiusMicrons': 8.0,
+  'medianRadiusMicrons': 0.0,
+  'sigmaMicrons': 1.5,
+  'minAreaMicrons': 10.0,
+  'maxAreaMicrons': 400.0,
+  'threshold': 0.1,
+  'maxBackground': 2.0,
+  'watershed': true,
+  'cellExpansionMicrons': 5.0,
+  'includeNuclei': true,
+  'smoothBoundaries': true,
+  'makeMeasurements': true
+]));
+
+print "Cell detection complete!"
+```
+
+**Explanation:**
+
+*   **`//`**: Lines starting with `//` are comments, ignored by the computer but helpful for humans understanding the code.
+*   **`runPlugin(...)`**: This is a core QuPath function used to execute analysis commands (plugins).
+    *   The first argument (`'qupath.lib.plugins.objects.CellDetection'`) identifies the specific command to run.
+    *   The second argument (`groovy.json.JsonOutput.toJson([...])`) packages all the parameters you used (like pixel size, background radius, threshold) into a structured format (JSON) that the command understands.
+*   **`print "..."`**: This simple command outputs a message to the console when the script finishes that step.
+
+You don't need to be a Groovy expert to use these generated scripts. The key is that the script captures the *exact* command and *exact* parameters you used interactively.
+
+### Running Scripts
+
+Once you have a script, you can run it in several ways:
+
+1.  **On the Current Image:** With an image open and the Script Editor visible, choose {menuselection}`Run --> Run` (or press {kbd}`Ctrl + R`). This executes the script on the currently viewed image. This is useful for testing your script.
+2.  **On Multiple Images (Batch Processing):** This is where the real power lies!
+    *   Ensure all images you want to process are part of a QuPath [Project](01_projects.md). Projects are essential for batch processing.
+    *   With the Script Editor open, choose {menuselection}`Run --> Run for project`.
+    *   A dialog appears allowing you to select which images within the project the script should be applied to.
+    *   QuPath will then automatically open each selected image, run the entire script on it, and **save the results** (updating the `.qpdata` file) before moving to the next image.
+
+:::{figure} ../images/run_for_project.png
+:align: center
+:class: shadow-image mid-image
+The 'Run for project' dialog allows selecting multiple images from the current project for automated script execution.
+:::
+
+:::{warning}
+Using {menuselection}`Run --> Run for project` **overwrites** the existing `.qpdata` file for each processed image. Make sure this is intended, or work on copies of your data if needed. Use {menuselection}`Run --> Run for project (without save)` if you only want to run the script (e.g., for exporting measurements) without modifying the saved object data.
+:::
+
+## The Power of Scripting: Beyond Basic Workflows
+
+While auto-generated scripts are excellent for simple automation, the real flexibility comes from the fact that scripts are editable code:
+
+*   **Parameter Tuning:** You can easily modify parameters directly in the script text (e.g., change `threshold: 0.1` to `threshold: 0.15`) and re-run it without going through the interactive dialogs.
+*   **Combining Steps:** You can chain multiple commands together in one script (e.g., run cell detection, then immediately run a classification command).
+*   **Adding Custom Logic:** You can add loops, conditional statements (`if`/`else`), and custom calculations using the full power of Groovy.
+*   **Accessing QuPath Internals:** Scripts can interact directly with QuPath's data structures, allowing sophisticated manipulation of objects, measurements, and classifications beyond what standard commands offer. See {doc}`../scripting/overview` for examples.
+
+Here's a very simple custom script example that adds a square annotation to the center of the current image:
+
+```groovy
+// Import necessary QuPath classes (often handled by default imports)
+import qupath.lib.objects.PathObjects
+import qupath.lib.roi.ROIs
+import qupath.lib.regions.ImagePlane
+
+// Get information about the current image
+def imageData = getCurrentImageData()
+def server = imageData.getServer()
+def width = server.getWidth()
+def height = server.getHeight()
+def plane = getCurrentViewer().getImagePlane() // Get current Z/T plane
+
+// Define the size and position of the square
+def size = 500 // pixels
+def x = width/2 - size/2
+def y = height/2 - size/2
+
+// Create a rectangular ROI
+def roi = ROIs.createRectangleROI(x, y, size, size, plane)
+
+// Create an annotation object with this ROI
+def annotation = PathObjects.createAnnotationObject(roi)
+annotation.setName("Center Square") // Give it a name
+
+// Add the new object to the image hierarchy
+addObject(annotation)
+
+print "Added a central square annotation."
+```
+
+**Explanation:**
+
+*   This script uses helper functions like `getCurrentImageData()`, `ROIs.createRectangleROI()`, `PathObjects.createAnnotationObject()`, and `addObject()`. Many of these are provided by QuPath's scripting environment (often via the `QPEx` class mentioned in {doc}`../scripting/overview`).
+*   It calculates the center coordinates based on image dimensions.
+*   It creates a geometric shape (`ROI`) and wraps it in an `Annotation Object`.
+*   Finally, `addObject` makes the new annotation visible and part of the image data.
+
+This demonstrates how scripting allows you to programmatically create and manipulate image data.
+
+## Under the Hood: From Click to Code to Batch
+
+How does QuPath translate your interactive clicks into executable scripts and run them across a project?
+
+1.  **Command Recording:** When you run a command (like *Cell Detection*) interactively, QuPath doesn't just execute it. If the command is designed to be part of a workflow, it also notifies a "History Logger". This logger records the command's unique identifier and the specific parameters used (often packaged as JSON). This information is added to the {guilabel}`Command history` list associated with the current image data.
+2.  **Script Generation:** When you click {guilabel}`Create script`, QuPath iterates through the recorded commands in the history. For each command identifier, it looks up a predefined Groovy code template associated with that command. It then fills in the template using the recorded parameters, effectively generating lines like the `runPlugin(...)` call shown earlier. The result is the full script text displayed in the editor.
+3.  **Batch Execution (`Run for project`):** When you select images and click OK in the "Run for project" dialog:
+    *   QuPath gets the list of selected `ProjectImageEntry` items.
+    *   It loops through each entry.
+    *   For each entry, it loads the corresponding `ImageData` (including existing objects from the `.qpdata` file).
+    *   It executes the entire Groovy script within the context of that loaded `ImageData`. Commands within the script operate on this specific image's data.
+    *   After the script finishes for one image, QuPath saves the modified `ImageData` back to its `.qpdata` file (unless "without save" was chosen).
+    *   It then proceeds to the next image in the list.
+
+Here's a simplified view of the process:
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant QuPathGUI as QuPath Interface
+    participant HistoryLogger as Command History
+    participant ScriptGenerator as Script Generator
+    participant BatchProcessor as Batch Processor
+
+    User->>QuPathGUI: Runs 'Cell Detection' (interactive)
+    QuPathGUI->>HistoryLogger: Log command ('CellDetection', {params})
+    HistoryLogger->>HistoryLogger: Store entry in list
+
+    User->>QuPathGUI: Clicks 'Create script'
+    QuPathGUI->>ScriptGenerator: Generate script from History
+    ScriptGenerator->>HistoryLogger: Get logged commands
+    ScriptGenerator->>ScriptGenerator: Lookup templates & fill parameters
+    ScriptGenerator-->>QuPathGUI: Return Groovy script text
+    QuPathGUI->>User: Display script in Editor
+
+    User->>QuPathGUI: Clicks 'Run for project' (selects images)
+    QuPathGUI->>BatchProcessor: Start batch run (script, image list)
+    loop For each image in list
+        BatchProcessor->>BatchProcessor: Load image data
+        BatchProcessor->>BatchProcessor: Execute script on image data
+        BatchProcessor->>BatchProcessor: Save results (if applicable)
+    end
+    BatchProcessor-->>QuPathGUI: Notify completion
+```
+
+This automation relies heavily on the structure provided by [Projects](01_projects.md) to manage the list of images and their associated data files.
+
+## Conclusion
+
+Workflows and Scripting are fundamental to achieving reproducible and efficient image analysis in QuPath, especially when dealing with multiple images. The **Command History** automatically records key analysis steps, providing a basis for reproducibility. By converting this history into a **Script** using the {guilabel}`Create script` button, you can easily automate the re-application of these steps. The **Groovy** scripting language offers further power to customize, combine, and control analysis processes programmatically. Mastering the transition from interactive analysis to automated scripts via {menuselection}`Run --> Run for project` is key to handling larger datasets effectively.
+
+Now that we understand the general principles of creating and running workflows and scripts, the next chapter will delve into specific examples focused on common tasks like object detection and classification.
+
+**Next Chapter:** [Detection & Classification Workflows](07_detection___classification_workflows.md)
+
+---
+
+Generated by [AI Codebase Knowledge Builder](https://github.com/The-Pocket/Tutorial-Codebase-Knowledge)
